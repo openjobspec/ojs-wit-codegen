@@ -197,3 +197,56 @@ func TestGenerateProducesValidGo(t *testing.T) {
 		}
 	}
 }
+
+func TestTokenizeCharacterization(t *testing.T) {
+	src := "// line\n/* block\ncomment */ package wasi:ojs@0.1.0;"
+	got, err := tokenize(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []token{
+		{kind: "ident", val: "package", line: 3},
+		{kind: "ident", val: "wasi", line: 3},
+		{kind: "punct", val: ":", line: 3},
+		{kind: "ident", val: "ojs", line: 3},
+		{kind: "version", val: "0.1.0", line: 3},
+		{kind: "punct", val: ";", line: 3},
+		{kind: "eof", line: 3},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("tokens = %#v", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("token %d = %#v, want %#v", i, got[i], want[i])
+		}
+	}
+}
+
+func TestTokenizeErrorCharacterization(t *testing.T) {
+	tests := map[string]struct {
+		src  string
+		want string
+	}{
+		"unexpected character": {
+			src:  "#",
+			want: `unexpected char '#' at line 1`,
+		},
+		"unterminated block comment": {
+			src:  "/*\n",
+			want: "unterminated block comment at line 1",
+		},
+		"unterminated string": {
+			src:  "\"value",
+			want: "unterminated string at line 1",
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			_, err := tokenize(tt.src)
+			if err == nil || err.Error() != tt.want {
+				t.Fatalf("error = %v, want %q", err, tt.want)
+			}
+		})
+	}
+}
