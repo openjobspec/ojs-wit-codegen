@@ -6,8 +6,10 @@ package main
 import (
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"sort"
 
 	"github.com/openjobspec/ojs-wit-codegen/internal/wit"
 )
@@ -37,13 +39,28 @@ func main() {
 	if err := os.MkdirAll(*out, 0o755); err != nil {
 		die(err)
 	}
-	for name, src := range files {
-		path := filepath.Join(*out, name)
-		if err := os.WriteFile(path, src, 0o644); err != nil {
-			die(err)
-		}
-		fmt.Println("wrote", path)
+	if err := writeGeneratedFiles(*out, files, os.Stdout); err != nil {
+		die(err)
 	}
+}
+
+func writeGeneratedFiles(out string, files map[string][]byte, stdout io.Writer) error {
+	names := make([]string, 0, len(files))
+	for name := range files {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		src := files[name]
+		path := filepath.Join(out, name)
+		if err := os.WriteFile(path, src, 0o644); err != nil {
+			return err
+		}
+		if _, err := fmt.Fprintln(stdout, "wrote", path); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func die(err error) {
