@@ -1,0 +1,58 @@
+// Exercises every currently supported parser and Go generator path.
+package test:all@1.2.3;
+
+interface types {
+    type text = string;
+    type truth = bool;
+    type byte = u8;
+    type short = u16;
+    type count = u32;
+    type wide = u64;
+    type signed-byte = s8;
+    type signed-short = s16;
+    type signed-count = s32;
+    type signed-wide = s64;
+    type single = f32;
+    type double = f64;
+    type character = char;
+    type bytes = list<u8>;
+    type optional-text = option<string>;
+    type empty-tuple = tuple<>;
+    type pair = tuple<string, u32>;
+    type bare-result = result;
+    type no-value = result<_, string>;
+    type ok-only = result<string>;
+    type both = result<string, u32>;
+
+    record sample {
+        id: count,
+        name: optional-text,
+        payload: bytes,
+    }
+
+    variant choice {
+        none,
+        text(string),
+        pair-case(pair),
+    }
+}
+
+interface zeta {
+    use types.{text, optional-text, pair, sample};
+
+    ping: func();
+    check: func(value: optional-text, flags: list<bool>) -> bool;
+    work: func(input: sample) -> result<pair, text>;
+    fail: func() -> result<_, text>;
+}
+
+interface alpha {
+    first: func();
+}
+
+world demo {
+    import zeta;
+    import alpha;
+    export run: func(input: bytes) -> result<pair, text>;
+    export stop: func() -> result<_, text>;
+}

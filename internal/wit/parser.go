@@ -30,9 +30,29 @@ type parser struct {
 	pos    int
 }
 
-func (p *parser) peek() token        { return p.tokens[p.pos] }
-func (p *parser) advance() token     { t := p.tokens[p.pos]; p.pos++; return t }
-func (p *parser) atEOF() bool        { return p.peek().kind == "eof" }
+func (p *parser) peek() token {
+	if len(p.tokens) == 0 {
+		return token{kind: "eof", line: 1}
+	}
+	if p.pos >= len(p.tokens) {
+		return p.tokens[len(p.tokens)-1]
+	}
+	return p.tokens[p.pos]
+}
+
+func (p *parser) advance() token {
+	t := p.peek()
+	if p.pos < len(p.tokens)-1 {
+		p.pos++
+	}
+	return t
+}
+
+func (p *parser) atEOF() bool { return p.peek().kind == "eof" }
+
+func (p *parser) eofError(context, expectation string) error {
+	return fmt.Errorf("unterminated %s: expected %s before EOF at line %d", context, expectation, p.peek().line)
+}
 
 func (p *parser) expect(kind, val string) (token, error) {
 	t := p.peek()
@@ -91,6 +111,9 @@ func (p *parser) parsePackage() (string, error) {
 			break
 		}
 	}
+	if p.atEOF() {
+		return "", p.eofError("package declaration", `";"`)
+	}
 	if _, err := p.expect("punct", ";"); err != nil {
 		return "", err
 	}
@@ -103,11 +126,17 @@ func (p *parser) parseInterface() (*Interface, error) {
 	if err != nil {
 		return nil, err
 	}
+	if p.atEOF() {
+		return nil, p.eofError(fmt.Sprintf("interface %q declaration", nameTok.val), `"{"`)
+	}
 	if _, err := p.expect("punct", "{"); err != nil {
 		return nil, err
 	}
 	iface := &Interface{Name: nameTok.val}
 	for p.peek().val != "}" {
+		if p.atEOF() {
+			return nil, p.eofError(fmt.Sprintf("interface %q body", iface.Name), `"}"`)
+		}
 		t := p.peek()
 		switch t.val {
 		case "use":
@@ -161,6 +190,9 @@ func (p *parser) parseUse() (Use, error) {
 	}
 	var names []string
 	for p.peek().val != "}" {
+		if p.atEOF() {
+			return Use{}, p.eofError("use declaration", `"}"`)
+		}
 		n, err := p.expect("ident", "")
 		if err != nil {
 			return Use{}, err
@@ -171,6 +203,9 @@ func (p *parser) parseUse() (Use, error) {
 		}
 	}
 	p.advance() // '}'
+	if p.atEOF() {
+		return Use{}, p.eofError("use declaration", `";"`)
+	}
 	if _, err := p.expect("punct", ";"); err != nil {
 		return Use{}, err
 	}
@@ -183,12 +218,18 @@ func (p *parser) parseTypeAlias() (TypeDecl, error) {
 	if err != nil {
 		return TypeDecl{}, err
 	}
+	if p.atEOF() {
+		return TypeDecl{}, p.eofError(fmt.Sprintf("type alias %q", name.val), `"="`)
+	}
 	if _, err := p.expect("punct", "="); err != nil {
 		return TypeDecl{}, err
 	}
 	t, err := p.parseType()
 	if err != nil {
 		return TypeDecl{}, err
+	}
+	if p.atEOF() {
+		return TypeDecl{}, p.eofError(fmt.Sprintf("type alias %q", name.val), `";"`)
 	}
 	if _, err := p.expect("punct", ";"); err != nil {
 		return TypeDecl{}, err
@@ -202,11 +243,17 @@ func (p *parser) parseRecord() (TypeDecl, error) {
 	if err != nil {
 		return TypeDecl{}, err
 	}
+	if p.atEOF() {
+		return TypeDecl{}, p.eofError(fmt.Sprintf("record %q declaration", name.val), `"{"`)
+	}
 	if _, err := p.expect("punct", "{"); err != nil {
 		return TypeDecl{}, err
 	}
 	r := &Record{}
 	for p.peek().val != "}" {
+		if p.atEOF() {
+			return TypeDecl{}, p.eofError(fmt.Sprintf("record %q body", name.val), `"}"`)
+		}
 		fname, err := p.expect("ident", "")
 		if err != nil {
 			return TypeDecl{}, err
@@ -233,11 +280,17 @@ func (p *parser) parseVariant() (TypeDecl, error) {
 	if err != nil {
 		return TypeDecl{}, err
 	}
+	if p.atEOF() {
+		return TypeDecl{}, p.eofError(fmt.Sprintf("variant %q declaration", name.val), `"{"`)
+	}
 	if _, err := p.expect("punct", "{"); err != nil {
 		return TypeDecl{}, err
 	}
 	v := &Variant{}
 	for p.peek().val != "}" {
+		if p.atEOF() {
+			return TypeDecl{}, p.eofError(fmt.Sprintf("variant %q body", name.val), `"}"`)
+		}
 		cname, err := p.expect("ident", "")
 		if err != nil {
 			return TypeDecl{}, err
@@ -274,11 +327,17 @@ func (p *parser) parseFunc() (Func, error) {
 	if _, err := p.expect("ident", "func"); err != nil {
 		return Func{}, err
 	}
+	if p.atEOF() {
+		return Func{}, p.eofError(fmt.Sprintf("function %q", name.val), `"("`)
+	}
 	if _, err := p.expect("punct", "("); err != nil {
 		return Func{}, err
 	}
 	fn := Func{Name: name.val}
 	for p.peek().val != ")" {
+		if p.atEOF() {
+			return Func{}, p.eofError(fmt.Sprintf("function %q parameters", fn.Name), `")"`)
+		}
 		pname, err := p.expect("ident", "")
 		if err != nil {
 			return Func{}, err
@@ -298,11 +357,17 @@ func (p *parser) parseFunc() (Func, error) {
 	p.advance() // ')'
 	if p.peek().val == "->" {
 		p.advance()
+		if p.atEOF() {
+			return Func{}, p.eofError(fmt.Sprintf("function %q return type", fn.Name), "type")
+		}
 		t, err := p.parseType()
 		if err != nil {
 			return Func{}, err
 		}
 		fn.Returns = &t
+	}
+	if p.atEOF() {
+		return Func{}, p.eofError(fmt.Sprintf("function %q", fn.Name), `";"`)
 	}
 	if _, err := p.expect("punct", ";"); err != nil {
 		return Func{}, err
@@ -321,9 +386,15 @@ func (p *parser) parseType() (Type, error) {
 		if _, err := p.expect("punct", "<"); err != nil {
 			return Type{}, err
 		}
+		if p.atEOF() {
+			return Type{}, p.eofError("list type", "element type")
+		}
 		inner, err := p.parseType()
 		if err != nil {
 			return Type{}, err
+		}
+		if p.atEOF() {
+			return Type{}, p.eofError("list type", `">"`)
 		}
 		if _, err := p.expect("punct", ">"); err != nil {
 			return Type{}, err
@@ -333,9 +404,15 @@ func (p *parser) parseType() (Type, error) {
 		if _, err := p.expect("punct", "<"); err != nil {
 			return Type{}, err
 		}
+		if p.atEOF() {
+			return Type{}, p.eofError("option type", "element type")
+		}
 		inner, err := p.parseType()
 		if err != nil {
 			return Type{}, err
+		}
+		if p.atEOF() {
+			return Type{}, p.eofError("option type", `">"`)
 		}
 		if _, err := p.expect("punct", ">"); err != nil {
 			return Type{}, err
@@ -347,6 +424,9 @@ func (p *parser) parseType() (Type, error) {
 		}
 		var parts []Type
 		for p.peek().val != ">" {
+			if p.atEOF() {
+				return Type{}, p.eofError("tuple type", `">"`)
+			}
 			pt, err := p.parseType()
 			if err != nil {
 				return Type{}, err
@@ -364,6 +444,9 @@ func (p *parser) parseType() (Type, error) {
 			return ret, nil
 		}
 		p.advance()
+		if p.atEOF() {
+			return Type{}, p.eofError("result type", "result type")
+		}
 		// result<_, E> | result<T, E> | result<T> | result<>
 		if p.peek().val == "_" {
 			p.advance()
@@ -378,12 +461,18 @@ func (p *parser) parseType() (Type, error) {
 		}
 		if p.peek().val == "," {
 			p.advance()
+			if p.atEOF() {
+				return Type{}, p.eofError("result type", "error type")
+			}
 			pt, err := p.parseType()
 			if err != nil {
 				return Type{}, err
 			}
 			ret.Err = &pt
 			ret.HasErr = true
+		}
+		if p.atEOF() {
+			return Type{}, p.eofError("result type", `">"`)
 		}
 		if _, err := p.expect("punct", ">"); err != nil {
 			return Type{}, err
@@ -412,65 +501,37 @@ func (p *parser) parseWorld() (*World, error) {
 	if err != nil {
 		return nil, err
 	}
+	if p.atEOF() {
+		return nil, p.eofError(fmt.Sprintf("world %q declaration", name.val), `"{"`)
+	}
 	if _, err := p.expect("punct", "{"); err != nil {
 		return nil, err
 	}
 	w := &World{Name: name.val}
 	for p.peek().val != "}" {
+		if p.atEOF() {
+			return nil, p.eofError(fmt.Sprintf("world %q body", w.Name), `"}"`)
+		}
 		t := p.advance()
 		switch t.val {
 		case "import":
+			if p.atEOF() {
+				return nil, p.eofError(fmt.Sprintf("world %q import", w.Name), "interface name")
+			}
 			imp, err := p.expect("ident", "")
 			if err != nil {
 				return nil, err
+			}
+			if p.atEOF() {
+				return nil, p.eofError(fmt.Sprintf("world %q import", w.Name), `";"`)
 			}
 			if _, err := p.expect("punct", ";"); err != nil {
 				return nil, err
 			}
 			w.Imports = append(w.Imports, imp.val)
 		case "export":
-			// `export run: func() -> result<_, string>;`
-			fnName, err := p.expect("ident", "")
+			fn, err := p.parseFunc()
 			if err != nil {
-				return nil, err
-			}
-			if _, err := p.expect("punct", ":"); err != nil {
-				return nil, err
-			}
-			if _, err := p.expect("ident", "func"); err != nil {
-				return nil, err
-			}
-			if _, err := p.expect("punct", "("); err != nil {
-				return nil, err
-			}
-			fn := Func{Name: fnName.val}
-			for p.peek().val != ")" {
-				pname, err := p.expect("ident", "")
-				if err != nil {
-					return nil, err
-				}
-				if _, err := p.expect("punct", ":"); err != nil {
-					return nil, err
-				}
-				pt, err := p.parseType()
-				if err != nil {
-					return nil, err
-				}
-				fn.Params = append(fn.Params, Param{Name: pname.val, Type: pt})
-				if p.peek().val == "," {
-					p.advance()
-				}
-			}
-			p.advance() // ')'
-			if p.peek().val == "->" {
-				p.advance()
-				rt, err := p.parseType()
-				if err != nil {
-					return nil, err
-				}
-				fn.Returns = &rt
-			}
-			if _, err := p.expect("punct", ";"); err != nil {
 				return nil, err
 			}
 			w.Exports = append(w.Exports, fn)
