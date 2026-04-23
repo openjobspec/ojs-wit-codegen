@@ -19,6 +19,9 @@ import (
 
 // GenerateGo emits a map of relative-filename → file contents.
 func GenerateGo(f *File, pkgName string) (map[string][]byte, error) {
+	if err := validateFile(f); err != nil {
+		return nil, err
+	}
 	if pkgName == "" {
 		pkgName = "wasiojs"
 	}
