@@ -1,6 +1,8 @@
 package wit
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"go/format"
 	"strings"
 	"testing"
@@ -248,5 +250,36 @@ func TestTokenizeErrorCharacterization(t *testing.T) {
 				t.Fatalf("error = %v, want %q", err, tt.want)
 			}
 		})
+	}
+}
+
+func TestGenerateGoBytesCharacterization(t *testing.T) {
+	f, err := Parse(strings.NewReader(wasiOJS))
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := GenerateGo(f, "wasiojs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		"jobs.go":   "8e5227ce5f8b8eead9a7fc6f2e879c728cc454dd21fe9634dbeb2e811c07fd6d",
+		"lease.go":  "d5909ba2d1318a2590ecfb13ddf8ccef2b9456cabe1cc129d4ba36c77f858add",
+		"types.go":  "a35c543ecf1aea078424dc1d48d702b5f8e5f130a4ab2a098a182f2060b1cd0f",
+		"worker.go": "a2cf105d93f74456a44ae7c903d6edeca16092b2aedcab3e3a9d77861e9c3954",
+	}
+	if len(files) != len(want) {
+		t.Fatalf("generated files = %d, want %d", len(files), len(want))
+	}
+	for name, wantSum := range want {
+		src, ok := files[name]
+		if !ok {
+			t.Errorf("missing generated file %q", name)
+			continue
+		}
+		sum := sha256.Sum256(src)
+		if got := hex.EncodeToString(sum[:]); got != wantSum {
+			t.Errorf("%s digest = %s, want %s", name, got, wantSum)
+		}
 	}
 }
