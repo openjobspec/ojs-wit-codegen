@@ -2,7 +2,13 @@
 
 ![labs](https://img.shields.io/badge/OJS-Labs-blueviolet)
 
-> **Part of [OJS Labs](../STABILITY.md#ojs-labs)** — forward-looking R&D, not part of the core release train.
+> **Part of [OJS Labs](https://github.com/openjobspec/openjobspec/blob/main/STABILITY.md#ojs-labs)** — forward-looking R&D, not part of the core release train.
+>
+> **Experimental support boundary:** the supported WIT grammar subset and
+> generated Go output may change without notice. This is not a general-purpose
+> WIT toolchain and has no release-support commitment. Maintenance is
+> best-effort; report vulnerabilities privately as described in
+> [SECURITY.md](SECURITY.md).
 
 Hand-rolled WIT (Wasm Interface Type) parser and Go bindings
 generator targeting `spec/wit/wasi-ojs-0.1.0.wit`. We emit idiomatic Go
@@ -34,3 +40,7 @@ Generates `out/types.go`, `out/lease.go`, `out/jobs.go`, `out/worker.go`.
 
 Sliver. Covers the wasi-ojs 0.1.0 file end-to-end. Re-evaluate against
 WASI 0.3 once that lands (probably 2026Q3).
+
+## License
+
+[Apache-2.0](LICENSE)

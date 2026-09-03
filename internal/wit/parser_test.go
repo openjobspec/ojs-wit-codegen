@@ -1,6 +1,8 @@
 package wit
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"go/format"
 	"strings"
 	"testing"
@@ -194,6 +196,90 @@ func TestGenerateProducesValidGo(t *testing.T) {
 		}
 		if string(out) != string(src) {
 			t.Errorf("%s not gofmt-stable", name)
+		}
+	}
+}
+
+func TestTokenizeCharacterization(t *testing.T) {
+	src := "// line\n/* block\ncomment */ package wasi:ojs@0.1.0;"
+	got, err := tokenize(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []token{
+		{kind: "ident", val: "package", line: 3},
+		{kind: "ident", val: "wasi", line: 3},
+		{kind: "punct", val: ":", line: 3},
+		{kind: "ident", val: "ojs", line: 3},
+		{kind: "version", val: "0.1.0", line: 3},
+		{kind: "punct", val: ";", line: 3},
+		{kind: "eof", line: 3},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("tokens = %#v", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("token %d = %#v, want %#v", i, got[i], want[i])
+		}
+	}
+}
+
+func TestTokenizeErrorCharacterization(t *testing.T) {
+	tests := map[string]struct {
+		src  string
+		want string
+	}{
+		"unexpected character": {
+			src:  "#",
+			want: `unexpected char '#' at line 1`,
+		},
+		"unterminated block comment": {
+			src:  "/*\n",
+			want: "unterminated block comment at line 1",
+		},
+		"unterminated string": {
+			src:  "\"value",
+			want: "unterminated string at line 1",
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			_, err := tokenize(tt.src)
+			if err == nil || err.Error() != tt.want {
+				t.Fatalf("error = %v, want %q", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestGenerateGoBytesCharacterization(t *testing.T) {
+	f, err := Parse(strings.NewReader(wasiOJS))
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := GenerateGo(f, "wasiojs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		"jobs.go":   "8e5227ce5f8b8eead9a7fc6f2e879c728cc454dd21fe9634dbeb2e811c07fd6d",
+		"lease.go":  "d5909ba2d1318a2590ecfb13ddf8ccef2b9456cabe1cc129d4ba36c77f858add",
+		"types.go":  "a35c543ecf1aea078424dc1d48d702b5f8e5f130a4ab2a098a182f2060b1cd0f",
+		"worker.go": "a2cf105d93f74456a44ae7c903d6edeca16092b2aedcab3e3a9d77861e9c3954",
+	}
+	if len(files) != len(want) {
+		t.Fatalf("generated files = %d, want %d", len(files), len(want))
+	}
+	for name, wantSum := range want {
+		src, ok := files[name]
+		if !ok {
+			t.Errorf("missing generated file %q", name)
+			continue
+		}
+		sum := sha256.Sum256(src)
+		if got := hex.EncodeToString(sum[:]); got != wantSum {
+			t.Errorf("%s digest = %s, want %s", name, got, wantSum)
 		}
 	}
 }
